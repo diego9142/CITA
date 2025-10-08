@@ -31,8 +31,8 @@ h2 { color:#0077b6; margin-bottom:10px; font-size:16px; }
 #popupContent { background:white; border-radius:10px; padding:15px; max-width:90%; max-height:90%; overflow:auto; text-align:center; }
 #popupBody { white-space:pre-wrap; text-align:left; }
 #popupContent iframe, #popupContent img { width:100%; height:80vh; border:none; border-radius:10px; }
-.popup-buttons { margin-top:10px; display:flex; justify-content:center; gap:10px; }
-#closePopup, #copyTextBtn { background:#0077b6; color:white; border:none; padding:8px 15px; border-radius:8px; cursor:pointer; font-weight:bold; }
+.popup-buttons { margin-top:10px; display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
+#closePopup, #copyTextBtn, #downloadFileBtn, #openWithToolBtn { background:#0077b6; color:white; border:none; padding:8px 15px; border-radius:8px; cursor:pointer; font-weight:bold; }
 
 </style>
 </head>
@@ -71,7 +71,7 @@ h2 { color:#0077b6; margin-bottom:10px; font-size:16px; }
 <input type="date" id="appointmentDate">
 <input type="time" id="appointmentTime">
 <textarea id="appointmentNotes" placeholder="Notas de la cita o comentario"></textarea>
-<input type="file" id="appointmentFile" accept=".pdf,image/*">
+<input type="file" id="appointmentFile" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx,.txt">
 <button class="action" onclick="addChatAppointment()">Agregar</button>
 <ul id="chatMessages"></ul>
 <button class="action" onclick="generateWeeklySummary()">Generar Resumen Semanal</button>
@@ -86,8 +86,10 @@ h2 { color:#0077b6; margin-bottom:10px; font-size:16px; }
 <div id="popupOverlay">
   <div id="popupContent">
     <div id="popupBody"></div>
-    <div class="popup-buttons">
+    <div class="popup-buttons" id="popupBtns">
       <button id="copyTextBtn" onclick="copyPopupText()">Copiar texto</button>
+      <button id="openWithToolBtn" style="display:none;">Abrir con herramienta</button>
+      <button id="downloadFileBtn" style="display:none;">Descargar archivo</button>
       <button id="closePopup" onclick="closePopup()">Cerrar</button>
     </div>
   </div>
@@ -97,6 +99,7 @@ h2 { color:#0077b6; margin-bottom:10px; font-size:16px; }
 let users = JSON.parse(localStorage.getItem('users')||'[]');
 let appointments = JSON.parse(localStorage.getItem('appointments')||'[]');
 let currentUserId = null;
+let currentFileData = null;
 
 function saveData(){
   localStorage.setItem('users', JSON.stringify(users));
@@ -217,10 +220,24 @@ function renderChatMessages(filter='all'){
 function viewFile(content, name){
   const popup = document.getElementById('popupOverlay');
   const body = document.getElementById('popupBody');
-  if(name.endsWith('.pdf')){
-    body.innerHTML = `<iframe src="${content}"></iframe>`;
-  }else{
-    body.innerHTML = `<img src="${content}" alt="${name}">`;
+  const openBtn = document.getElementById('openWithToolBtn');
+  const downloadBtn = document.getElementById('downloadFileBtn');
+  currentFileData = {content, name};
+  
+  try {
+    if(name.endsWith('.pdf')){
+      body.innerHTML = `<iframe src="${content}"></iframe>`;
+    } else if(name.match(/\.(jpg|jpeg|png|gif)$/i)){
+      body.innerHTML = `<img src="${content}" alt="${name}">`;
+    } else {
+      throw new Error("Tipo de archivo no soportado");
+    }
+    openBtn.style.display = 'none';
+    downloadBtn.style.display = 'inline-block';
+  } catch {
+    body.innerHTML = `<p>⚠️ No se puede visualizar este archivo directamente.</p>`;
+    openBtn.style.display = 'inline-block';
+    downloadBtn.style.display = 'inline-block';
   }
   popup.style.display = 'flex';
 }
@@ -235,17 +252,22 @@ function copyPopupText(){
   alert("Texto copiado al portapapeles");
 }
 
-function editChatMessage(id){
-  const a = appointments.find(x=>x.id===id);
-  if(!a) return;
-  appointmentType.value=a.type; appointmentDate.value=a.date; appointmentTime.value=a.time; appointmentNotes.value=a.notes;
-  deleteChatMessage(id);
-}
+document.getElementById('downloadFileBtn').onclick = function(){
+  if(!currentFileData) return;
+  const a = document.createElement('a');
+  a.href = currentFileData.content;
+  a.download = currentFileData.name;
+  a.click();
+};
 
-function deleteChatMessage(id){
-  appointments = appointments.filter(a=>a.id!==id);
-  saveData(); renderChatMessages('all');
-}
+document.getElementById('openWithToolBtn').onclick = function(){
+  if(!currentFileData) return;
+  alert("Para abrir este archivo usa tu visor predeterminado del sistema o una herramienta compatible.");
+  const a = document.createElement('a');
+  a.href = currentFileData.content;
+  a.target = "_blank";
+  a.click();
+};
 
 /* ---------------- Resumen médico ---------------- */
 function generateWeeklySummary(){
@@ -268,6 +290,8 @@ function generateWeeklySummary(){
   const popup = document.getElementById('popupOverlay');
   const body = document.getElementById('popupBody');
   body.textContent = resumen;
+  document.getElementById('openWithToolBtn').style.display='none';
+  document.getElementById('downloadFileBtn').style.display='none';
   popup.style.display='flex';
 }
 
@@ -284,3 +308,4 @@ renderUsers();
 
 </body>
 </html>
+
