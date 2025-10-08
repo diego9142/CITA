@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
     <title>App IPS - Gestión de Citas</title>
     <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -11,6 +11,7 @@
             background: linear-gradient(to bottom, #f0f9ff, #e0f2fe); 
             font-family: 'Inter', sans-serif; 
             padding-bottom: 60px; /* Espacio para la barra inferior */
+            touch-action: manipulation; /* Mejora la respuesta táctil */
         }
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
         .container { max-width: 640px; margin: auto; padding: 1rem; }
@@ -27,11 +28,13 @@
         .card:hover { transform: translateY(-5px); box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04); }
         .btn { 
             @apply bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold py-3 px-6 rounded-full flex items-center justify-center transition duration-300 transform; 
+            min-height: 48px; /* Tamaño mínimo para toque */
         }
         .btn:hover { @apply from-blue-600 to-blue-700 scale-105; }
         .icon { @apply mr-2 text-lg; }
         .input { 
             @apply w-full p-3 mb-4 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent transition duration-200; 
+            min-height: 48px; /* Tamaño mínimo para toque */
         }
         .select { @apply input bg-white; }
         .textarea { @apply input resize-none h-24; }
@@ -66,6 +69,11 @@
             cursor: pointer;
             transition: color 0.3s;
             flex: 1;
+            min-height: 60px; /* Mejor para toque */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
         }
         .nav-item.active {
             color: #0088cc;
@@ -727,4 +735,5 @@
     </script>
 </body>
 </html>
+
 
