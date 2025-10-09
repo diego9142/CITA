@@ -31,7 +31,7 @@ h2 { color:#0077b6; margin-bottom:10px; font-size:16px; }
 #popupOverlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); justify-content:center; align-items:center; z-index:1000; }
 #popupContent { background:white; border-radius:10px; padding:15px; max-width:90%; max-height:90%; overflow:auto; text-align:center; }
 #popupBody { white-space:pre-wrap; text-align:left; }
-#popupContent iframe, #popupContent img { width:100%; height:80vh; border:none; border-radius:10px; object-fit:contain; }
+#popupContent img { width:100%; height:auto; border-radius:10px; object-fit:contain; }
 .popup-buttons { margin-top:10px; display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
 #closePopup, #copyTextBtn, #downloadFileBtn, #openWithToolBtn { background:#0077b6; color:white; border:none; padding:8px 15px; border-radius:8px; cursor:pointer; font-weight:bold; }
 </style>
@@ -88,8 +88,6 @@ h2 { color:#0077b6; margin-bottom:10px; font-size:16px; }
   <div id="popupContent">
     <div id="popupBody"></div>
     <div class="popup-buttons" id="popupBtns">
-      <button id="copyTextBtn" onclick="copyPopupText()">Copiar texto</button>
-      <button id="openWithToolBtn" style="display:none;">Abrir con herramienta</button>
       <button id="downloadFileBtn" style="display:none;">Descargar archivo</button>
       <button id="closePopup" onclick="closePopup()">Cerrar</button>
     </div>
@@ -205,88 +203,74 @@ function deleteChatMessage(id){ appointments=appointments.filter(a=>a.id!==id); 
 async function viewFile(content, name){
   const popup=document.getElementById('popupOverlay');
   const body=document.getElementById('popupBody');
-  const openBtn=document.getElementById('openWithToolBtn');
   const downloadBtn=document.getElementById('downloadFileBtn');
   currentFileData={content,name};
-
-  try {
+  try{
     if(name.toLowerCase().endsWith('.pdf')){
-      body.innerHTML = `<p>Cargando vista previa...</p>`;
-      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js";
-      const base64 = content.split(',')[1];
-      const binary = atob(base64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i=0;i<binary.length;i++) bytes[i] = binary.charCodeAt(i);
-      const pdf = await pdfjsLib.getDocument({data: bytes}).promise;
-      const page = await pdf.getPage(1);
-      const viewport = page.getViewport({scale:1.5});
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      canvas.height = viewport.height;
-      canvas.width = viewport.width;
-      await page.render({canvasContext: ctx, viewport}).promise;
-      const imgURL = canvas.toDataURL('image/jpeg');
-      body.innerHTML = `<img src="${imgURL}" alt="${name}">`;
-      downloadBtn.style.display='inline-block';
-      openBtn.style.display='none';
-    } else if(name.match(/\.(jpg|jpeg|png|gif)$/i)){
-      body.innerHTML = `<img src="${content}" alt="${name}">`;
-      downloadBtn.style.display='inline-block';
-      openBtn.style.display='none';
-    } else {
-      throw new Error("Tipo no soportado");
+      body.innerHTML='<p>Cargando PDF...</p>';
+      pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js";
+      const base64=content.split(',')[1];
+      const binary=atob(base64);
+      const bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      const pdf=await pdfjsLib.getDocument({data:bytes}).promise;
+      const page=await pdf.getPage(1);
+      const viewport=page.getViewport({scale:1.5});
+      const canvas=document.createElement('canvas');
+      const ctx=canvas.getContext('2d');
+      canvas.height=viewport.height; canvas.width=viewport.width;
+      await page.render({canvasContext:ctx,viewport}).promise;
+      const imgURL=canvas.toDataURL('image/png');
+      body.innerHTML=`<img src="${imgURL}" alt="${name}">`;
+    }else if(name.match(/\.(jpg|jpeg|png|gif)$/i)){
+      body.innerHTML=`<img src="${content}" alt="${name}">`;
+    }else{
+      body.innerHTML=`<p>Archivo no compatible para vista previa.</p>`;
     }
-  } catch (e){
-    console.error(e);
-    body.innerHTML=`<p>⚠️ No se puede visualizar este archivo directamente.</p>`;
-    openBtn.style.display='inline-block';
-    downloadBtn.style.display='inline-block';
+  }catch(e){
+    body.innerHTML=`<p>⚠️ No se puede mostrar el archivo.</p>`;
   }
+  downloadBtn.style.display='inline-block';
   popup.style.display='flex';
 }
 
-/* ----------- DESCARGAR ARCHIVO ----------- */
+/* ----------- DESCARGAR ----------- */
 document.getElementById('downloadFileBtn').onclick=function(){
-  if(!currentFileData) return;
+  if(!currentFileData)return;
   const a=document.createElement('a');
   a.href=currentFileData.content;
   a.download=currentFileData.name;
   document.body.appendChild(a);
   a.click();
-  document.body.removeChild(a);
+  setTimeout(()=>document.body.removeChild(a),100);
 };
 
+/* ----------- POPUP ----------- */
 function closePopup(){ document.getElementById('popupOverlay').style.display='none'; }
-function copyPopupText(){ const text=document.getElementById('popupBody').innerText; navigator.clipboard.writeText(text); alert("Texto copiado"); }
 
-/* ----------- RESUMEN SEMANAL ----------- */
+/* ----------- RESUMEN ----------- */
 function generateWeeklySummary(){
-  if(!currentUserId) return;
+  if(!currentUserId)return;
   const now=new Date(); const lastWeek=new Date(now.getTime()-7*24*60*60*1000);
   const userAppointments=appointments.filter(a=>a.userId==currentUserId && a.date && new Date(a.date)>=lastWeek);
   let resumen=`🩺 **Resumen Médico Semanal - Gestión Kari**\n\nPaciente: ${users.find(u=>u.id===currentUserId).name}\n\n`;
   if(userAppointments.length===0){ resumen+="Durante la semana no se registraron citas ni comentarios médicos.\n"; }
   else{
-    resumen+="Evolución clínica registrada durante la última semana:\n\n";
-    userAppointments.forEach(a=>{
-      resumen+=`📅 ${a.date} ${a.time?`a las ${a.time}`:''}\nTipo: ${a.type}\n`;
-      if(a.notes) resumen+=`Descripción: ${a.notes}\n\n`;
-    });
-    resumen+="🩻 Observación general: el paciente mantiene una evolución adecuada.\n";
+    resumen+="Evolución clínica de la última semana:\n\n";
+    userAppointments.forEach(a=>{ resumen+=`📅 ${a.date} ${a.time?`a las ${a.time}`:''}\nTipo: ${a.type}\n${a.notes?`Descripción: ${a.notes}\n`:''}\n`; });
   }
   const popup=document.getElementById('popupOverlay');
   const body=document.getElementById('popupBody');
   body.textContent=resumen;
-  document.getElementById('openWithToolBtn').style.display='none';
   document.getElementById('downloadFileBtn').style.display='none';
   popup.style.display='flex';
 }
-setInterval(()=>{ const now=new Date(); if(now.getDay()===0 && now.getHours()===12 && now.getMinutes()===0){ if(currentUserId) generateWeeklySummary(); }},60000);
 
 renderUsers();
 </script>
 </body>
 </html>
+
 
 
 
