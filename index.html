@@ -25,15 +25,15 @@ h2 { color:#0077b6; margin-bottom:10px; font-size:16px; }
 .file-link { color:#0077b6; text-decoration:none; font-size:13px; cursor:pointer; }
 .filter-buttons { display:flex; justify-content:space-between; margin-bottom:10px; }
 .filter-buttons button { flex:1; margin:0 3px; padding:5px; border-radius:15px; border:none; cursor:pointer; font-size:13px; background:#0077b6; color:white; }
+#ageDisplay { color:#0077b6; font-weight:bold; margin-top:-5px; margin-bottom:10px; }
 
 /* Popup */
 #popupOverlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); justify-content:center; align-items:center; z-index:1000; }
 #popupContent { background:white; border-radius:10px; padding:15px; max-width:90%; max-height:90%; overflow:auto; text-align:center; }
 #popupBody { white-space:pre-wrap; text-align:left; }
-#popupContent iframe, #popupContent img { width:100%; height:80vh; border:none; border-radius:10px; }
+#popupContent iframe, #popupContent img { width:100%; height:80vh; border:none; border-radius:10px; object-fit:contain; }
 .popup-buttons { margin-top:10px; display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
 #closePopup, #copyTextBtn, #downloadFileBtn, #openWithToolBtn { background:#0077b6; color:white; border:none; padding:8px 15px; border-radius:8px; cursor:pointer; font-weight:bold; }
-
 </style>
 </head>
 <body>
@@ -45,7 +45,8 @@ h2 { color:#0077b6; margin-bottom:10px; font-size:16px; }
 <h2>Usuarios</h2>
 <input type="text" id="userName" placeholder="Nombre completo">
 <input type="text" id="userDocument" placeholder="Documento">
-<input type="date" id="userBirth" placeholder="Fecha de nacimiento">
+<input type="date" id="userBirth" placeholder="Fecha de nacimiento" onchange="updateAge()">
+<div id="ageDisplay"></div>
 <input type="text" id="userPhone" placeholder="Teléfono">
 <input type="email" id="userEmail" placeholder="Email">
 <button class="action" onclick="addUser()">Agregar Usuario</button>
@@ -105,13 +106,18 @@ function saveData(){
   localStorage.setItem('users', JSON.stringify(users));
   localStorage.setItem('appointments', JSON.stringify(appointments));
 }
-
 function showSection(section){
   document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
   document.getElementById(section).classList.add('active');
 }
-
-/* ---------------- Usuarios ---------------- */
+function updateAge(){
+  const birth = document.getElementById('userBirth').value;
+  if(!birth) return document.getElementById('ageDisplay').textContent = '';
+  const birthDate = new Date(birth);
+  const diff = Date.now() - birthDate.getTime();
+  const age = new Date(diff).getUTCFullYear() - 1970;
+  document.getElementById('ageDisplay').textContent = `Edad: ${age} años`;
+}
 function addUser(){
   const name = userName.value.trim();
   const doc = userDocument.value.trim();
@@ -121,9 +127,8 @@ function addUser(){
   if(!name||!doc||!birth||!phone||!email) return alert('Completa todos los campos');
   users.push({id:Date.now(), name, doc, birth, phone, email});
   saveData(); renderUsers();
-  userName.value=''; userDocument.value=''; userBirth.value=''; userPhone.value=''; userEmail.value='';
+  userName.value=''; userDocument.value=''; userBirth.value=''; userPhone.value=''; userEmail.value=''; document.getElementById('ageDisplay').textContent='';
 }
-
 function renderUsers(){
   const ul = document.getElementById('userList'); ul.innerHTML='';
   users.forEach(u=>{
@@ -131,54 +136,28 @@ function renderUsers(){
     li.innerHTML = `<div><strong>${u.name}</strong><br>Doc: ${u.doc}<br>Tel: ${u.phone}<br>Email: ${u.email}</div>
     <div>
       <button class="btn-small" onclick="editUser(${u.id})">✏️</button>
-      <button class="btn-small" onclick="deleteUser(${u.id})">🗑️</button>
+      <button class="btn-small" onclick="confirmDeleteUser(${u.id})">🗑️</button>
       <button class="btn-small" onclick="openChat(${u.id})">💬</button>
     </div>`;
     ul.appendChild(li);
   });
 }
-
-function editUser(id){
-  const u = users.find(x=>x.id===id);
-  userName.value=u.name; userDocument.value=u.doc; userBirth.value=u.birth;
-  userPhone.value=u.phone; userEmail.value=u.email;
-  deleteUser(id);
-}
-
-function deleteUser(id){
-  users = users.filter(u=>u.id!==id);
-  appointments = appointments.filter(a=>a.userId!==id);
-  saveData(); renderUsers();
-  if(currentUserId==id) currentUserId=null;
-}
-
-/* ---------------- Chat ---------------- */
-function openChat(userId){
-  currentUserId = userId;
-  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
-  document.getElementById('chat').classList.add('active');
-  const user = users.find(u=>u.id===userId);
-  document.getElementById('chatTitle').textContent = `Chat - ${user.name}`;
-  renderChatMessages('all');
-}
-
+function confirmDeleteUser(id){ if(confirm("¿Deseas eliminar este usuario y todas sus citas?")) deleteUser(id); }
+function editUser(id){ const u=users.find(x=>x.id===id); userName.value=u.name; userDocument.value=u.doc; userBirth.value=u.birth; updateAge(); userPhone.value=u.phone; userEmail.value=u.email; deleteUser(id); }
+function deleteUser(id){ users=users.filter(u=>u.id!==id); appointments=appointments.filter(a=>a.userId!==id); saveData(); renderUsers(); if(currentUserId==id) currentUserId=null; }
+function openChat(userId){ currentUserId=userId; showSection('chat'); const user=users.find(u=>u.id===userId); document.getElementById('chatTitle').textContent=`Chat - ${user.name}`; renderChatMessages('all'); }
 function addChatAppointment(){
   if(!currentUserId) return alert("Selecciona un usuario");
-  const type = appointmentType.value;
-  const date = appointmentDate.value;
-  const time = appointmentTime.value;
-  const notes = appointmentNotes.value.trim();
-  const fileInput = appointmentFile;
+  const type=appointmentType.value, date=appointmentDate.value, time=appointmentTime.value, notes=appointmentNotes.value.trim(), fileInput=appointmentFile;
   if(!type) return alert("Selecciona tipo de cita o comentario");
   if(type!=="Comentario" && (!date||!time)) return alert("Completa fecha y hora para la cita");
-  const newAppointment = {id:Date.now(), userId:currentUserId, type, date:date||'', time:time||'', notes};
+  const newAppointment={id:Date.now(), userId:currentUserId, type, date:date||'', time:time||'', notes};
   if(fileInput.files[0]){
-    const reader = new FileReader();
-    reader.onload = function(e){
-      newAppointment.file = {name:fileInput.files[0].name, content:e.target.result};
+    const reader=new FileReader();
+    reader.onload=function(e){
+      newAppointment.file={name:fileInput.files[0].name, content:e.target.result};
       appointments.push(newAppointment);
-      saveData(); renderChatMessages('all'); 
-      fileInput.value='';
+      saveData(); renderChatMessages('all'); fileInput.value='';
     };
     reader.readAsDataURL(fileInput.files[0]);
   }else{
@@ -187,125 +166,110 @@ function addChatAppointment(){
   }
   appointmentType.value=''; appointmentDate.value=''; appointmentTime.value=''; appointmentNotes.value='';
 }
-
 function renderChatMessages(filter='all'){
-  const ul = document.getElementById('chatMessages'); ul.innerHTML='';
+  const ul=document.getElementById('chatMessages'); ul.innerHTML='';
   if(!currentUserId) return;
-  let userAppointments = appointments.filter(a=>a.userId==currentUserId);
-  const today = new Date();
-  const weekAgo = new Date(today.getTime()-7*24*60*60*1000);
-
-  userAppointments = userAppointments.filter(a=>{
+  let userAppointments=appointments.filter(a=>a.userId==currentUserId);
+  const today=new Date(), weekAgo=new Date(today.getTime()-7*24*60*60*1000);
+  userAppointments=userAppointments.filter(a=>{
     if(filter==='today') return a.date && new Date(a.date).toDateString()===today.toDateString();
     if(filter==='week') return a.date && new Date(a.date)>=weekAgo;
     return true;
   });
-
   userAppointments.forEach(a=>{
-    const li = document.createElement('li');
-    li.innerHTML = `<div class="bubble ${a.type==="Comentario"?"right":""}">
+    const li=document.createElement('li');
+    li.innerHTML=`<div class="bubble ${a.type==="Comentario"?"right":""}">
       <div class="bubble-header">${a.type}</div>
       ${a.date?`${a.date} ${a.time}<br>`:''}${a.notes||''}
       ${a.file?`<br><a class="file-link" onclick="viewFile('${a.file.content}','${a.file.name}')">📎 ${a.file.name}</a>`:''}
       <div class="bubble-actions">
         <button class="btn-small" onclick="editChatMessage(${a.id})">✏️</button>
-        <button class="btn-small" onclick="deleteChatMessage(${a.id})">🗑️</button>
+        <button class="btn-small" onclick="confirmDeleteChat(${a.id})">🗑️</button>
       </div>
     </div>`;
     ul.appendChild(li);
   });
-  ul.scrollTop = ul.scrollHeight;
+  ul.scrollTop=ul.scrollHeight;
 }
+function confirmDeleteChat(id){ if(confirm("¿Deseas eliminar esta cita o comentario?")) deleteChatMessage(id); }
+function editChatMessage(id){ const a=appointments.find(x=>x.id===id); if(!a)return; appointmentType.value=a.type; appointmentDate.value=a.date; appointmentTime.value=a.time; appointmentNotes.value=a.notes; deleteChatMessage(id); }
+function deleteChatMessage(id){ appointments=appointments.filter(a=>a.id!==id); saveData(); renderChatMessages('all'); }
 
-function viewFile(content, name){
-  const popup = document.getElementById('popupOverlay');
-  const body = document.getElementById('popupBody');
-  const openBtn = document.getElementById('openWithToolBtn');
-  const downloadBtn = document.getElementById('downloadFileBtn');
-  currentFileData = {content, name};
-  
+/* ----------- NUEVO: conversión PDF a imagen y descarga ----------- */
+async function viewFile(content, name){
+  const popup=document.getElementById('popupOverlay');
+  const body=document.getElementById('popupBody');
+  const openBtn=document.getElementById('openWithToolBtn');
+  const downloadBtn=document.getElementById('downloadFileBtn');
+  currentFileData={content,name};
+
   try {
     if(name.endsWith('.pdf')){
-      body.innerHTML = `<iframe src="${content}"></iframe>`;
+      // Mostrar como imagen usando PDF.js (para vista móvil)
+      body.innerHTML = `<p>Cargando vista previa...</p>`;
+      const pdfjsLib = await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.mjs");
+      const pdf = await pdfjsLib.getDocument({data: atob(content.split(',')[1])}).promise;
+      const page = await pdf.getPage(1);
+      const viewport = page.getViewport({scale: 1.5});
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      canvas.height = viewport.height;
+      canvas.width = viewport.width;
+      await page.render({canvasContext: context, viewport: viewport}).promise;
+      const imgURL = canvas.toDataURL('image/jpeg');
+      body.innerHTML = `<img src="${imgURL}" alt="${name}">`;
+      openBtn.style.display='none';
+      downloadBtn.style.display='inline-block';
     } else if(name.match(/\.(jpg|jpeg|png|gif)$/i)){
       body.innerHTML = `<img src="${content}" alt="${name}">`;
+      openBtn.style.display='none';
+      downloadBtn.style.display='inline-block';
     } else {
-      throw new Error("Tipo de archivo no soportado");
+      throw new Error("Tipo no soportado");
     }
-    openBtn.style.display = 'none';
-    downloadBtn.style.display = 'inline-block';
   } catch {
-    body.innerHTML = `<p>⚠️ No se puede visualizar este archivo directamente.</p>`;
-    openBtn.style.display = 'inline-block';
-    downloadBtn.style.display = 'inline-block';
+    body.innerHTML=`<p>⚠️ No se puede visualizar este archivo directamente.</p>`;
+    openBtn.style.display='inline-block';
   }
-  popup.style.display = 'flex';
+  popup.style.display='flex';
 }
 
-function closePopup(){
-  document.getElementById('popupOverlay').style.display='none';
-}
-
-function copyPopupText(){
-  const text = document.getElementById('popupBody').innerText;
-  navigator.clipboard.writeText(text);
-  alert("Texto copiado al portapapeles");
-}
-
-document.getElementById('downloadFileBtn').onclick = function(){
+document.getElementById('downloadFileBtn').onclick=function(){
   if(!currentFileData) return;
-  const a = document.createElement('a');
-  a.href = currentFileData.content;
-  a.download = currentFileData.name;
+  const a=document.createElement('a');
+  a.href=currentFileData.content;
+  a.download=currentFileData.name.endsWith('.pdf')?currentFileData.name:currentFileData.name+'.pdf';
   a.click();
 };
 
-document.getElementById('openWithToolBtn').onclick = function(){
-  if(!currentFileData) return;
-  alert("Para abrir este archivo usa tu visor predeterminado del sistema o una herramienta compatible.");
-  const a = document.createElement('a');
-  a.href = currentFileData.content;
-  a.target = "_blank";
-  a.click();
-};
+function closePopup(){ document.getElementById('popupOverlay').style.display='none'; }
+function copyPopupText(){ const text=document.getElementById('popupBody').innerText; navigator.clipboard.writeText(text); alert("Texto copiado"); }
 
-/* ---------------- Resumen médico ---------------- */
 function generateWeeklySummary(){
   if(!currentUserId) return;
-  const now = new Date();
-  const lastWeek = new Date(now.getTime()-7*24*60*60*1000);
-  const userAppointments = appointments.filter(a=>a.userId==currentUserId && a.date && new Date(a.date)>=lastWeek);
-  let resumen = `🩺 **Resumen Médico Semanal - Gestión Kari**\n\nPaciente: ${users.find(u=>u.id===currentUserId).name}\n\n`;
-  if(userAppointments.length===0){
-    resumen += "Durante la semana no se registraron citas ni comentarios médicos.\n";
-  }else{
-    resumen += "Evolución clínica registrada durante la última semana:\n\n";
+  const now=new Date(); const lastWeek=new Date(now.getTime()-7*24*60*60*1000);
+  const userAppointments=appointments.filter(a=>a.userId==currentUserId && a.date && new Date(a.date)>=lastWeek);
+  let resumen=`🩺 **Resumen Médico Semanal - Gestión Kari**\n\nPaciente: ${users.find(u=>u.id===currentUserId).name}\n\n`;
+  if(userAppointments.length===0){ resumen+="Durante la semana no se registraron citas ni comentarios médicos.\n"; }
+  else{
+    resumen+="Evolución clínica registrada durante la última semana:\n\n";
     userAppointments.forEach(a=>{
-      resumen += `📅 ${a.date} ${a.time?`a las ${a.time}`:''}\nTipo: ${a.type}\n`;
-      if(a.notes) resumen += `Descripción: ${a.notes}\n`;
-      resumen += "\n";
+      resumen+=`📅 ${a.date} ${a.time?`a las ${a.time}`:''}\nTipo: ${a.type}\n`;
+      if(a.notes) resumen+=`Descripción: ${a.notes}\n\n`;
     });
-    resumen += "🩻 Observación general: el paciente mantiene una evolución adecuada. Se recomienda continuar con los controles y registrar cualquier cambio relevante.\n";
+    resumen+="🩻 Observación general: el paciente mantiene una evolución adecuada.\n";
   }
-  const popup = document.getElementById('popupOverlay');
-  const body = document.getElementById('popupBody');
-  body.textContent = resumen;
+  const popup=document.getElementById('popupOverlay');
+  const body=document.getElementById('popupBody');
+  body.textContent=resumen;
   document.getElementById('openWithToolBtn').style.display='none';
   document.getElementById('downloadFileBtn').style.display='none';
   popup.style.display='flex';
 }
-
-/* Generar automáticamente los domingos al mediodía */
-setInterval(()=>{
-  const now = new Date();
-  if(now.getDay()===0 && now.getHours()===12 && now.getMinutes()===0){
-    if(currentUserId) generateWeeklySummary();
-  }
-}, 60000);
-
+setInterval(()=>{ const now=new Date(); if(now.getDay()===0 && now.getHours()===12 && now.getMinutes()===0){ if(currentUserId) generateWeeklySummary(); }},60000);
 renderUsers();
 </script>
-
 </body>
 </html>
+
 
