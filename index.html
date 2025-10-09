@@ -148,27 +148,57 @@ function editUser(id){ const u=users.find(x=>x.id===id); userName.value=u.name; 
 function deleteUser(id){ users=users.filter(u=>u.id!==id); appointments=appointments.filter(a=>a.userId!==id); saveData(); renderUsers(); if(currentUserId==id) currentUserId=null; }
 function openChat(userId){ currentUserId=userId; showSection('chat'); const user=users.find(u=>u.id===userId); document.getElementById('chatTitle').textContent=`Chat - ${user.name}`; renderChatMessages('all'); }
 
+/* --- AGREGAR CITA CON CONVERSIÓN PDF→JPG --- */
 function addChatAppointment(){
   if(!currentUserId) return alert("Selecciona un usuario");
   const type=appointmentType.value, date=appointmentDate.value, time=appointmentTime.value, notes=appointmentNotes.value.trim(), fileInput=appointmentFile;
   if(!type) return alert("Selecciona tipo de cita o comentario");
   if(type!=="Comentario" && (!date||!time)) return alert("Completa fecha y hora para la cita");
   const newAppointment={id:Date.now(), userId:currentUserId, type, date:date||'', time:time||'', notes};
+
   if(fileInput.files[0]){
-    const reader=new FileReader();
-    reader.onload=function(e){
-      newAppointment.file={name:fileInput.files[0].name, content:e.target.result};
+    const file = fileInput.files[0];
+    const reader = new FileReader();
+    reader.onload = async function(e){
+      let content = e.target.result;
+      let fileName = file.name;
+
+      if(fileName.toLowerCase().endsWith('.pdf')){
+        try {
+          pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js";
+          const base64 = content.split(',')[1];
+          const binary = atob(base64);
+          const bytes = new Uint8Array(binary.length);
+          for(let i=0;i<binary.length;i++) bytes[i] = binary.charCodeAt(i);
+          const pdf = await pdfjsLib.getDocument({data:bytes}).promise;
+          const page = await pdf.getPage(1);
+          const viewport = page.getViewport({scale:1.5});
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          canvas.height = viewport.height;
+          canvas.width = viewport.width;
+          await page.render({canvasContext:ctx,viewport}).promise;
+          content = canvas.toDataURL('image/jpeg');
+          fileName = fileName.replace(/\.pdf$/i, '.jpg');
+        } catch(err) {
+          alert("⚠️ No se pudo convertir el PDF, se guardará como adjunto normal.");
+        }
+      }
+
+      newAppointment.file={name:fileName, content};
       appointments.push(newAppointment);
       saveData(); renderChatMessages('all'); fileInput.value='';
     };
-    reader.readAsDataURL(fileInput.files[0]);
-  }else{
+    reader.readAsDataURL(file);
+  } else {
     appointments.push(newAppointment);
     saveData(); renderChatMessages('all');
   }
+
   appointmentType.value=''; appointmentDate.value=''; appointmentTime.value=''; appointmentNotes.value='';
 }
 
+/* --- MOSTRAR MENSAJES --- */
 function renderChatMessages(filter='all'){
   const ul=document.getElementById('chatMessages'); ul.innerHTML='';
   if(!currentUserId) return;
@@ -199,42 +229,28 @@ function confirmDeleteChat(id){ if(confirm("¿Deseas eliminar esta cita o coment
 function editChatMessage(id){ const a=appointments.find(x=>x.id===id); if(!a)return; appointmentType.value=a.type; appointmentDate.value=a.date; appointmentTime.value=a.time; appointmentNotes.value=a.notes; deleteChatMessage(id); }
 function deleteChatMessage(id){ appointments=appointments.filter(a=>a.id!==id); saveData(); renderChatMessages('all'); }
 
-/* ----------- VISUALIZADOR DE ARCHIVOS ----------- */
+/* --- VISUALIZAR ARCHIVOS --- */
 async function viewFile(content, name){
   const popup=document.getElementById('popupOverlay');
   const body=document.getElementById('popupBody');
   const downloadBtn=document.getElementById('downloadFileBtn');
   currentFileData={content,name};
+
   try{
-    if(name.toLowerCase().endsWith('.pdf')){
-      body.innerHTML='<p>Cargando PDF...</p>';
-      pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js";
-      const base64=content.split(',')[1];
-      const binary=atob(base64);
-      const bytes=new Uint8Array(binary.length);
-      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
-      const pdf=await pdfjsLib.getDocument({data:bytes}).promise;
-      const page=await pdf.getPage(1);
-      const viewport=page.getViewport({scale:1.5});
-      const canvas=document.createElement('canvas');
-      const ctx=canvas.getContext('2d');
-      canvas.height=viewport.height; canvas.width=viewport.width;
-      await page.render({canvasContext:ctx,viewport}).promise;
-      const imgURL=canvas.toDataURL('image/png');
-      body.innerHTML=`<img src="${imgURL}" alt="${name}">`;
-    }else if(name.match(/\.(jpg|jpeg|png|gif)$/i)){
+    if(name.match(/\.(jpg|jpeg|png|gif)$/i)){
       body.innerHTML=`<img src="${content}" alt="${name}">`;
-    }else{
-      body.innerHTML=`<p>Archivo no compatible para vista previa.</p>`;
+    } else {
+      body.innerHTML=`<p>⚠️ No se puede mostrar este archivo.</p>`;
     }
-  }catch(e){
-    body.innerHTML=`<p>⚠️ No se puede mostrar el archivo.</p>`;
+  } catch(e){
+    body.innerHTML=`<p>⚠️ Error al cargar el archivo.</p>`;
   }
+
   downloadBtn.style.display='inline-block';
   popup.style.display='flex';
 }
 
-/* ----------- DESCARGAR ----------- */
+/* --- DESCARGAR --- */
 document.getElementById('downloadFileBtn').onclick=function(){
   if(!currentFileData)return;
   const a=document.createElement('a');
@@ -245,10 +261,10 @@ document.getElementById('downloadFileBtn').onclick=function(){
   setTimeout(()=>document.body.removeChild(a),100);
 };
 
-/* ----------- POPUP ----------- */
+/* --- POPUP --- */
 function closePopup(){ document.getElementById('popupOverlay').style.display='none'; }
 
-/* ----------- RESUMEN ----------- */
+/* --- RESUMEN SEMANAL --- */
 function generateWeeklySummary(){
   if(!currentUserId)return;
   const now=new Date(); const lastWeek=new Date(now.getTime()-7*24*60*60*1000);
@@ -270,6 +286,7 @@ renderUsers();
 </script>
 </body>
 </html>
+
 
 
 
