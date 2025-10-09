@@ -96,6 +96,9 @@ h2 { color:#0077b6; margin-bottom:10px; font-size:16px; }
   </div>
 </div>
 
+<!-- Librería PDF.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+
 <script>
 let users = JSON.parse(localStorage.getItem('users')||'[]');
 let appointments = JSON.parse(localStorage.getItem('appointments')||'[]');
@@ -146,6 +149,7 @@ function confirmDeleteUser(id){ if(confirm("¿Deseas eliminar este usuario y tod
 function editUser(id){ const u=users.find(x=>x.id===id); userName.value=u.name; userDocument.value=u.doc; userBirth.value=u.birth; updateAge(); userPhone.value=u.phone; userEmail.value=u.email; deleteUser(id); }
 function deleteUser(id){ users=users.filter(u=>u.id!==id); appointments=appointments.filter(a=>a.userId!==id); saveData(); renderUsers(); if(currentUserId==id) currentUserId=null; }
 function openChat(userId){ currentUserId=userId; showSection('chat'); const user=users.find(u=>u.id===userId); document.getElementById('chatTitle').textContent=`Chat - ${user.name}`; renderChatMessages('all'); }
+
 function addChatAppointment(){
   if(!currentUserId) return alert("Selecciona un usuario");
   const type=appointmentType.value, date=appointmentDate.value, time=appointmentTime.value, notes=appointmentNotes.value.trim(), fileInput=appointmentFile;
@@ -166,6 +170,7 @@ function addChatAppointment(){
   }
   appointmentType.value=''; appointmentDate.value=''; appointmentTime.value=''; appointmentNotes.value='';
 }
+
 function renderChatMessages(filter='all'){
   const ul=document.getElementById('chatMessages'); ul.innerHTML='';
   if(!currentUserId) return;
@@ -191,11 +196,12 @@ function renderChatMessages(filter='all'){
   });
   ul.scrollTop=ul.scrollHeight;
 }
+
 function confirmDeleteChat(id){ if(confirm("¿Deseas eliminar esta cita o comentario?")) deleteChatMessage(id); }
 function editChatMessage(id){ const a=appointments.find(x=>x.id===id); if(!a)return; appointmentType.value=a.type; appointmentDate.value=a.date; appointmentTime.value=a.time; appointmentNotes.value=a.notes; deleteChatMessage(id); }
 function deleteChatMessage(id){ appointments=appointments.filter(a=>a.id!==id); saveData(); renderChatMessages('all'); }
 
-/* ----------- NUEVO: conversión PDF a imagen y descarga ----------- */
+/* ----------- VISUALIZADOR DE ARCHIVOS ----------- */
 async function viewFile(content, name){
   const popup=document.getElementById('popupOverlay');
   const body=document.getElementById('popupBody');
@@ -204,47 +210,56 @@ async function viewFile(content, name){
   currentFileData={content,name};
 
   try {
-    if(name.endsWith('.pdf')){
-      // Mostrar como imagen usando PDF.js (para vista móvil)
+    if(name.toLowerCase().endsWith('.pdf')){
       body.innerHTML = `<p>Cargando vista previa...</p>`;
-      const pdfjsLib = await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.mjs");
-      const pdf = await pdfjsLib.getDocument({data: atob(content.split(',')[1])}).promise;
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js";
+      const base64 = content.split(',')[1];
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i=0;i<binary.length;i++) bytes[i] = binary.charCodeAt(i);
+      const pdf = await pdfjsLib.getDocument({data: bytes}).promise;
       const page = await pdf.getPage(1);
-      const viewport = page.getViewport({scale: 1.5});
+      const viewport = page.getViewport({scale:1.5});
       const canvas = document.createElement('canvas');
-      const context = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d');
       canvas.height = viewport.height;
       canvas.width = viewport.width;
-      await page.render({canvasContext: context, viewport: viewport}).promise;
+      await page.render({canvasContext: ctx, viewport}).promise;
       const imgURL = canvas.toDataURL('image/jpeg');
       body.innerHTML = `<img src="${imgURL}" alt="${name}">`;
-      openBtn.style.display='none';
       downloadBtn.style.display='inline-block';
+      openBtn.style.display='none';
     } else if(name.match(/\.(jpg|jpeg|png|gif)$/i)){
       body.innerHTML = `<img src="${content}" alt="${name}">`;
-      openBtn.style.display='none';
       downloadBtn.style.display='inline-block';
+      openBtn.style.display='none';
     } else {
       throw new Error("Tipo no soportado");
     }
-  } catch {
+  } catch (e){
+    console.error(e);
     body.innerHTML=`<p>⚠️ No se puede visualizar este archivo directamente.</p>`;
     openBtn.style.display='inline-block';
+    downloadBtn.style.display='inline-block';
   }
   popup.style.display='flex';
 }
 
+/* ----------- DESCARGAR ARCHIVO ----------- */
 document.getElementById('downloadFileBtn').onclick=function(){
   if(!currentFileData) return;
   const a=document.createElement('a');
   a.href=currentFileData.content;
-  a.download=currentFileData.name.endsWith('.pdf')?currentFileData.name:currentFileData.name+'.pdf';
+  a.download=currentFileData.name;
+  document.body.appendChild(a);
   a.click();
+  document.body.removeChild(a);
 };
 
 function closePopup(){ document.getElementById('popupOverlay').style.display='none'; }
 function copyPopupText(){ const text=document.getElementById('popupBody').innerText; navigator.clipboard.writeText(text); alert("Texto copiado"); }
 
+/* ----------- RESUMEN SEMANAL ----------- */
 function generateWeeklySummary(){
   if(!currentUserId) return;
   const now=new Date(); const lastWeek=new Date(now.getTime()-7*24*60*60*1000);
@@ -267,9 +282,11 @@ function generateWeeklySummary(){
   popup.style.display='flex';
 }
 setInterval(()=>{ const now=new Date(); if(now.getDay()===0 && now.getHours()===12 && now.getMinutes()===0){ if(currentUserId) generateWeeklySummary(); }},60000);
+
 renderUsers();
 </script>
 </body>
 </html>
+
 
 
